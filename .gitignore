@@ -27,5 +27,7 @@ Thumbs.db
 *.tmp
 
 # Generated data - adjust if you want to publish sample data
+# Exclude private/raw data, but allow synthetic demo data
 data/raw/*
-data/processed/*
+!data/raw/
+!data/raw/*.csvdata/processed/*
