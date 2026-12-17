@@ -8,6 +8,12 @@ from agents.data_agent import DataAgent
 from agents.model_agent import ModelAgent
 from agents.insight_agent import InsightAgent
 from core.query_tools import get_brand_sales, get_brand_roi
+from core.demo_mode import (
+    DEMO_MODE,
+    demo_answer,
+    demo_model_request,
+    demo_prepare_data,
+)
 
 st.set_page_config(
     page_title="MediaIQ",
@@ -93,8 +99,10 @@ with tab1:
     if st.button("Run Data Agent"):
 
         with st.spinner("Processing data..."):
-
-            result = data_agent.run()
+            if DEMO_MODE:
+                result = demo_prepare_data()
+            else:
+                result = data_agent.run()
             log_event("Data Agent generated the analytical dataset")
 
             st.success("Dataset generated!")
@@ -155,11 +163,13 @@ with tab2:
     )
 
     if st.button("Investigate Request"):
-
-        result = model_agent.business_iteration(
-            brand,
-            business_request
-        )
+        if DEMO_MODE:
+            result = demo_model_request(brand, business_request)
+        else:
+            result = model_agent.business_iteration(
+                brand,
+                business_request
+            )
         log_event(f"Business experiment investigated for {brand}")
 
         st.write(result)
@@ -175,15 +185,31 @@ with tab3:
     if st.button("Ask Agent"):
 
         with st.spinner("Analyzing..."):
-
-            result = insight_agent.answer(question)
+            if DEMO_MODE:
+                result = demo_answer(question)
+            else:
+                result = insight_agent.answer(question)
             log_event("Insight Agent answered a business question")
 
             if isinstance(result, dict):
 
                 st.write(result["answer"])
 
-                st.dataframe(result["data"])
+                data = result.get("data")
+                if isinstance(data, pd.DataFrame) and not data.empty:
+                    st.dataframe(data)
+
+                    if result.get("intent") == "SALES" and "Brand" in data.columns:
+                        sales_fig = px.line(
+                            analytical[
+                                analytical["Brand"] == data.iloc[0]["Brand"]
+                            ],
+                            x="Date",
+                            y="Revenue",
+                            title=f"{data.iloc[0]['Brand']} Weekly Revenue",
+                            template="plotly_white",
+                        )
+                        st.plotly_chart(sales_fig, use_container_width=True)
 
             else:
 
