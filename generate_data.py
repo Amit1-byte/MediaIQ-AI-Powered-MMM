@@ -1,10 +1,18 @@
 import pandas as pd
 import numpy as np
 import os
+from pathlib import Path
 
 np.random.seed(42)
 
-os.makedirs("data/raw", exist_ok=True)
+PROJECT_ROOT = Path(__file__).resolve().parent
+DATA_DIR = PROJECT_ROOT / "data"
+RAW_DIR = DATA_DIR / "raw"
+PROCESSED_DIR = DATA_DIR / "processed"
+REPORT_DIR = DATA_DIR / "reports"
+RAW_DIR.mkdir(parents=True, exist_ok=True)
+PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 dates = pd.date_range(
     start="2024-01-01",
@@ -153,20 +161,14 @@ for brand in brands:
             "Seasonality_Amplitude": 0.12
         })
 
-pd.DataFrame(sales_records).to_csv(
-    "data/raw/sales.csv", index=False
-)
+pd.DataFrame(sales_records).to_csv(RAW_DIR / "sales.csv", index=False)
 
-pd.DataFrame(media_records).to_csv(
-    "data/raw/media.csv", index=False
-)
+pd.DataFrame(media_records).to_csv(RAW_DIR / "media.csv", index=False)
 
-pd.DataFrame(promo_records).to_csv(
-    "data/raw/promotions.csv", index=False
-)
+pd.DataFrame(promo_records).to_csv(RAW_DIR / "promotions.csv", index=False)
 
 pd.DataFrame(ground_truth).to_csv(
-    "data/synthetic_ground_truth.csv",
+    DATA_DIR / "synthetic_ground_truth.csv",
     index=False
 )
 

@@ -1,2 +1,4 @@
-Date,Brand,Channel,Spend,Impressions
-2024-01-15,FreshGlow,TV,-50000.0,14178756.138819216
+Date,Brand,Channel,Spend,Impressions,Quarantine_Reason
+2024-01-15,FreshGlow,TV,-50000.0,14178756.138819216,Negative spend
+2024-01-01,FreshGlow,Paid Social,209213.04830970557,12092456.871442644,Duplicate Date/Brand/Channel record
+2024-01-08,FreshGlow,TV,528297.0263056656,30099560.90380181,Duplicate Date/Brand/Channel record

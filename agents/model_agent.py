@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from core.mmm import train_mmm
 from core.mmm import MEDIA_CHANNELS
 from core.llm import ask_llm
@@ -8,14 +10,18 @@ import pandas as pd
 class ModelAgent:
 
     def __init__(self):
-
         self.results = {}
+        self.PROJECT_ROOT = Path(__file__).resolve().parent.parent
+        self.ANALYTICAL_PATH = (
+            self.PROJECT_ROOT / "data" / "processed" / "analytical_dataset.csv"
+        )
 
     def run_model(self, brand):
-
-        df = pd.read_csv(
-            "data/processed/analytical_dataset.csv"
-        )
+        if not self.ANALYTICAL_PATH.is_file():
+            raise FileNotFoundError(
+                f"Required analytical dataset not found: {self.ANALYTICAL_PATH}"
+            )
+        df = pd.read_csv(self.ANALYTICAL_PATH)
 
         result = train_mmm(df, brand)
 
@@ -30,9 +36,7 @@ class ModelAgent:
         decay_values=None
     ):
 
-        df = pd.read_csv(
-            "data/processed/analytical_dataset.csv"
-        )
+        df = pd.read_csv(self.ANALYTICAL_PATH)
 
         result = train_mmm(df, brand, decay_values)
         self.results[brand] = result
@@ -89,9 +93,7 @@ class ModelAgent:
 
     def compare_tv_adstock(self, brand):
 
-        df = pd.read_csv(
-            "data/processed/analytical_dataset.csv"
-        )
+        df = pd.read_csv(self.ANALYTICAL_PATH)
 
         baseline = {
             "TV": 0.4,

@@ -26,8 +26,8 @@ Thumbs.db
 *.log
 *.tmp
 
-# Generated data - adjust if you want to publish sample data
-# Exclude private/raw data, but allow synthetic demo data
-data/raw/*
-!data/raw/
-!data/raw/*.csvdata/processed/*
+# Generated data
+# Synthetic sample data is intentionally tracked for public deployment.
+data/raw/*.tmp
+data/processed/*.tmp
+data/reports/*.tmp

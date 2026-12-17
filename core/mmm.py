@@ -45,6 +45,18 @@ def hill(x, alpha=1.5, half_sat=None):
     )
 
 def train_mmm(df, brand, decay_values=None):
+    required = {"Brand", "Date", "Revenue"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(
+            f"Analytical dataset is missing required columns: {sorted(missing)}"
+        )
+
+    missing_channels = [channel for channel in MEDIA_CHANNELS if channel not in df.columns]
+    if missing_channels:
+        raise ValueError(
+            f"Analytical dataset is missing model channels: {missing_channels}"
+        )
 
     decay_values = decay_values or BASELINE_DECAY
 

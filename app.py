@@ -1,8 +1,9 @@
 import streamlit as st
 import pandas as pd
+import numpy as np
 import plotly.express as px
-import plotly.graph_objects as go
 from datetime import datetime
+from pathlib import Path
 
 from agents.data_agent import DataAgent
 from agents.model_agent import ModelAgent
@@ -13,7 +14,13 @@ from core.demo_mode import (
     demo_answer,
     demo_model_request,
     demo_prepare_data,
+    ensure_demo_database,
 )
+from core.optimizer import optimize_budget
+from core.mmm import BASELINE_DECAY, adstock, hill
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+ANALYTICAL_PATH = PROJECT_ROOT / "data" / "processed" / "analytical_dataset.csv"
 
 st.set_page_config(
     page_title="MediaIQ",
@@ -53,11 +60,25 @@ brand_filter = st.sidebar.selectbox(
     ["All Brands", "FreshGlow", "NutriBite", "PureWash"]
 )
 
-try:
-    analytical = pd.read_csv("data/processed/analytical_dataset.csv")
-    analytical["Date"] = pd.to_datetime(analytical["Date"])
-except Exception:
-    analytical = pd.DataFrame()
+@st.cache_data(ttl=300)
+def load_analytical_data():
+    if not ANALYTICAL_PATH.is_file():
+        return pd.DataFrame()
+    data = pd.read_csv(ANALYTICAL_PATH)
+    if "Date" in data:
+        data["Date"] = pd.to_datetime(data["Date"], errors="coerce")
+    return data
+
+
+@st.cache_resource
+def initialize_demo():
+    if DEMO_MODE:
+        return ensure_demo_database()
+    return None
+
+
+initialize_demo()
+analytical = load_analytical_data()
 
 if not analytical.empty:
     min_date = analytical["Date"].min().date()
@@ -104,6 +125,8 @@ with tab1:
             else:
                 result = data_agent.run()
             log_event("Data Agent generated the analytical dataset")
+            st.cache_data.clear()
+            analytical = load_analytical_data()
 
             st.success("Dataset generated!")
 
@@ -113,6 +136,14 @@ with tab1:
                 "Dataset rows",
                 len(result)
             )
+            if DEMO_MODE:
+                preparation = getattr(result, "attrs", {}).get("preparation", {})
+                if preparation:
+                    c1, c2, c3, c4 = st.columns(4)
+                    c1.metric("Rows processed", preparation.get("rows_processed", len(result)))
+                    c2.metric("Invalid/quarantined", preparation.get("invalid_records", 0))
+                    c3.metric("Missing media values", preparation.get("media", {}).get("missing_values", {}).get("Impressions", 0))
+                    c4.metric("Final rows", preparation.get("final_rows", len(result)))
 
 with tab2:
 
@@ -126,9 +157,11 @@ with tab2:
     if st.button("Train MMM"):
 
         with st.spinner("Training model..."):
-
-            result = model_agent.run_model(brand)
+            model_version = "demo-v1" if DEMO_MODE else "prototype-v1"
+            result = model_agent.run_approved_model(brand, model_version)
             log_event(f"MMM trained for {brand}")
+            st.session_state["mmm_result"] = result
+            st.session_state["mmm_brand"] = brand
 
             st.metric(
                 "WAPE",
@@ -173,6 +206,90 @@ with tab2:
         log_event(f"Business experiment investigated for {brand}")
 
         st.write(result)
+
+    if "mmm_result" in st.session_state:
+        st.subheader("Budget Optimization")
+        st.caption("Expected outcomes are model estimates, not guaranteed returns.")
+        total_budget = st.number_input(
+            "Total budget",
+            min_value=100000.0,
+            value=1000000.0,
+            step=100000.0,
+        )
+        channels = [
+            channel for channel in ["TV", "Paid Social", "Paid Search", "Online Video", "Retail Media"]
+            if channel in st.session_state["mmm_result"]["features"].columns
+        ]
+        minimums = {}
+        maximums = {}
+        cols = st.columns(len(channels))
+        for index, channel in enumerate(channels):
+            with cols[index]:
+                minimums[channel] = st.number_input(
+                    f"{channel} minimum",
+                    min_value=0.0,
+                    value=0.0,
+                    step=10000.0,
+                    key=f"minimum_{channel}",
+                )
+                maximums[channel] = st.number_input(
+                    f"{channel} maximum",
+                    min_value=0.0,
+                    value=max(float(total_budget), 100000.0),
+                    step=10000.0,
+                    key=f"maximum_{channel}",
+                )
+
+        if st.button("Optimize Budget"):
+            try:
+                fitted = st.session_state["mmm_result"]
+                model = fitted["model"]
+                feature_template = fitted["features"].iloc[-1:].copy()
+
+                def make_response(channel):
+                    def response(budget):
+                        scenario = feature_template.copy()
+                        transformed = adstock(
+                            np.array([float(budget)]),
+                            BASELINE_DECAY[channel],
+                        )
+                        scenario[channel] = hill(
+                            transformed,
+                            half_sat=feature_template[channel].median(),
+                        )[0]
+                        return float(model.predict(scenario)[0])
+                    return response
+
+                response_functions = {
+                    channel: make_response(channel)
+                    for channel in channels
+                }
+                allocation = optimize_budget(
+                    response_functions,
+                    float(total_budget),
+                    minimums,
+                    maximums,
+                )
+                allocation_df = pd.DataFrame({
+                    "Channel": list(allocation),
+                    "Allocated Budget": list(allocation.values()),
+                })
+                st.dataframe(allocation_df)
+                st.caption(
+                    f"Allocated total: {sum(allocation.values())/1:,.2f}"
+                )
+                st.plotly_chart(
+                    px.pie(
+                        allocation_df,
+                        names="Channel",
+                        values="Allocated Budget",
+                        title="Optimized Channel Allocation",
+                        hole=0.45,
+                    ),
+                    use_container_width=True,
+                )
+            except Exception as error:
+                st.error(f"Optimization could not run: {error}")
 
 with tab3:
 
