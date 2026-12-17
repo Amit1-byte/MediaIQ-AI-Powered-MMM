@@ -1,0 +1,12 @@
+pandas
+numpy
+duckdb
+scikit-learn
+statsmodels
+scipy
+plotly
+streamlit
+ollama
+python-dotenv
+openpyxl
+joblib
